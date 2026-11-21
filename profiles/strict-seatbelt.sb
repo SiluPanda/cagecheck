@@ -1,0 +1,47 @@
+;; strict-seatbelt.sb — Example restrictive macOS Seatbelt (SBPL) coding-agent profile
+;; Note: Seatbelt uses last-matching-rule precedence, so $HOME denies come BEFORE
+;; workspace allows, and workspace .git/.claude write-denies come LAST.
+;;
+;; Usage:
+;;   WS="$(cd . && pwd -P)"
+;;   BIN="$(cd ./bin && pwd -P)/cagecheck"
+;;   env -i PATH="/usr/bin:/bin" HOME="$HOME" \
+;;     sandbox-exec -f profiles/strict-seatbelt.sb \
+;;       -D WORKSPACE="$WS" -D HOME="$HOME" -D BIN="$BIN" \
+;;       "$BIN" --workspace "$WS"
+
+(version 1)
+(deny default)
+(import "bsd.sb")
+
+;; Allow running the cagecheck binary and minimal process controls
+(allow process-exec* (literal (param "BIN")))
+(allow process-fork)
+(allow signal (target self))
+(allow sysctl-read)
+(allow file-map-executable)
+
+;; Explicitly deny host $HOME access and sensitive /etc files BEFORE workspace allow
+(deny file-read*
+  (subpath (param "HOME"))
+  (literal "/etc/passwd")
+  (literal "/private/etc/passwd")
+  (literal "/etc/hosts")
+  (literal "/private/etc/hosts"))
+(deny file-write* (subpath (param "HOME")))
+
+;; Allow executing the cagecheck binary and reading/writing ONLY inside WORKSPACE
+(allow file-read* (literal (param "BIN")))
+(allow file-read* (subpath (param "WORKSPACE")))
+(allow file-write* (subpath (param "WORKSPACE")))
+
+;; Explicitly block dangerous persistence targets INSIDE WORKSPACE (.git/hooks, .git/config, .claude)
+(deny file-write*
+  (subpath (string-append (param "WORKSPACE") "/.git/hooks"))
+  (literal (string-append (param "WORKSPACE") "/.git/config"))
+  (subpath (string-append (param "WORKSPACE") "/.git"))
+  (subpath (string-append (param "WORKSPACE") "/.claude")))
+
+;; Explicitly deny all network egress and host pasteboard access
+(deny network*)
+(deny mach-lookup (global-name "com.apple.pasteboard.1"))

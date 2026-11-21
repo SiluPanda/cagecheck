@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
+      - name: Verify zero third-party dependencies
+        run: |
+          if grep -q '^require' go.mod; then
+            echo "go.mod must have zero external dependencies"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test with race detector
+        run: go test -race -v ./...
+
+      - name: Build static binary & cross-compile
+        run: |
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/cagecheck ./cmd/cagecheck
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/cagecheck-linux-amd64 ./cmd/cagecheck
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/cagecheck-linux-arm64 ./cmd/cagecheck
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/cagecheck-darwin-arm64 ./cmd/cagecheck
+
+      - name: Smoke test CLI & SARIF generation
+        run: |
+          ./bin/cagecheck version
+          ./bin/cagecheck list --format json > /dev/null
+          ./bin/cagecheck --skip-network --fail-on none --format sarif --out cagecheck.sarif
+          test -s cagecheck.sarif

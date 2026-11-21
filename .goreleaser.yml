@@ -1,0 +1,48 @@
+version: 2
+
+project_name: cagecheck
+
+before:
+  hooks:
+    - make lint-deps
+    - go vet ./...
+    - go test -race -count=1 ./...
+
+builds:
+  - id: cagecheck
+    main: ./cmd/cagecheck
+    binary: cagecheck
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/SiluPanda/cagecheck/internal/probes.ToolVersion={{.Version}}
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_v{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+      - profiles/strict-seatbelt.sb
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
