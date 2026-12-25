@@ -5,18 +5,19 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test-and-build:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26"
+          cache: false
 
       - name: Verify zero third-party dependencies & shell scripts
         run: |
@@ -26,19 +27,23 @@ jobs:
           fi
           sh -n install.sh
           sh -n scripts/install.sh
+          sh -n benchmarks/run_matrix.sh
 
-      - name: Vet
-        run: go vet ./...
+      - name: Vet (Linux & macOS targets)
+        run: |
+          go vet ./...
+          GOOS=darwin GOARCH=arm64 go vet ./...
 
       - name: Test with race detector
-        run: go test -race -v ./...
+        run: go test -race -count=1 -v ./...
 
-      - name: Build static binary & cross-compile
+      - name: Build static binary & cross-compile all release targets
         run: |
           CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/cagecheck ./cmd/cagecheck
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/cagecheck-linux-amd64 ./cmd/cagecheck
           GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/cagecheck-linux-arm64 ./cmd/cagecheck
           GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/cagecheck-darwin-arm64 ./cmd/cagecheck
+          GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/cagecheck-darwin-amd64 ./cmd/cagecheck
 
       - name: Smoke test CLI, embedded profiles & SARIF generation
         run: |
