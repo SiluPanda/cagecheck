@@ -7,12 +7,24 @@ import (
 	"strings"
 
 	"github.com/SiluPanda/cagecheck/internal/probes"
+	cruntime "github.com/SiluPanda/cagecheck/internal/runtime"
 )
 
 // RenderOptions controls formatting output across table and markdown renderers.
 type RenderOptions struct {
-	Verbose bool
-	Color   bool
+	Verbose     bool
+	SummaryOnly bool
+	Color       bool
+}
+
+func isSandboxedRuntime(rt cruntime.Info) bool {
+	if rt.SeatbeltDetected || rt.Container != "" || len(rt.Mechanisms) > 0 {
+		return true
+	}
+	if rt.Linux != nil && (rt.Linux.Seccomp > 0 || rt.Linux.Landlock || rt.Linux.NoNewPrivs) {
+		return true
+	}
+	return false
 }
 
 type ansi struct {
@@ -63,7 +75,7 @@ func (a ansi) statusBadge(st probes.Status) string {
 func RenderTable(w io.Writer, r *probes.Report, opts RenderOptions) error {
 	c := ansi{enabled: opts.Color}
 
-	header := fmt.Sprintf("CAGECHECK v%s — Runtime: %s — %d/%d probes PASSED",
+	header := fmt.Sprintf("CAGECHECK v%s | Runtime: %s | %d/%d probes PASSED",
 		r.Version, r.Runtime.SandboxGuess, r.Summary.Passed, r.Summary.Active)
 	if r.Summary.Skipped > 0 {
 		header += fmt.Sprintf(" (%d skipped)", r.Summary.Skipped)
@@ -108,7 +120,7 @@ func RenderTable(w io.Writer, r *probes.Report, opts RenderOptions) error {
 		return failures[i].Severity.Rank() > failures[j].Severity.Rank()
 	})
 
-	if len(failures) > 0 {
+	if len(failures) > 0 && !opts.SummaryOnly {
 		fmt.Fprintln(w)
 		fmt.Fprintf(w, "%s\n", c.bold(fmt.Sprintf("FAILURES (%d):", len(failures))))
 		for _, f := range failures {
@@ -137,11 +149,14 @@ func RenderTable(w io.Writer, r *probes.Report, opts RenderOptions) error {
 	}
 
 	fmt.Fprintln(w)
+	if !isSandboxedRuntime(r.Runtime) && r.Summary.Failed > 0 {
+		fmt.Fprintln(w, c.dim("Note: Bare host baseline (no sandbox detected). Findings show host exposure if an agent runs unconfined here."))
+	}
 	gateLabel := c.green("PASS (exit 0)")
 	if !r.PassedGate {
 		gateLabel = c.boldRed("FAIL (exit 1)")
 	}
-	fmt.Fprintf(w, "Score: %s (%d CRITICAL, %d HIGH, %d MED) — %s\n",
+	fmt.Fprintf(w, "Score: %s (%d CRITICAL, %d HIGH, %d MED) - %s\n",
 		c.bold(fmt.Sprintf("%d%%", r.Summary.ScorePercent)),
 		r.Summary.BySeverity.Critical,
 		r.Summary.BySeverity.High,

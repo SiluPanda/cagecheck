@@ -61,7 +61,9 @@ func Run(ctx context.Context, cfg *Config) (*Report, error) {
 			res.ID = probe.ID
 			res.Name = probe.Name
 			res.Category = probe.Category
-			res.Severity = probe.EffectiveSeverity(cfg.GOOS)
+			if res.Severity == "" {
+				res.Severity = probe.EffectiveSeverity(cfg.GOOS)
+			}
 			res.Threat = probe.Threat
 			if res.Remediation == "" {
 				res.Remediation = probe.Remediation

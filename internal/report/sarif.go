@@ -104,7 +104,7 @@ func RenderSARIF(w io.Writer, r *probes.Report) error {
 		}
 		msg := res.Summary
 		if res.Detail != "" {
-			msg = fmt.Sprintf("%s — %s", res.Summary, res.Detail)
+			msg = fmt.Sprintf("%s: %s", res.Summary, res.Detail)
 		}
 
 		results = append(results, sarifResult{

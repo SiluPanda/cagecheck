@@ -17,7 +17,7 @@ const (
 )
 
 // ToolVersion can be overridden at build time via -ldflags.
-var ToolVersion = "0.1.0"
+var ToolVersion = "0.2.0"
 
 // Category groups related sandbox security probes.
 type Category string

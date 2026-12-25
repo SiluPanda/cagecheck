@@ -1,0 +1,30 @@
+;; permissive-seatbelt.sb - Naive read-all / workspace-write macOS Seatbelt baseline
+;; Models common minimal sandbox wrappers that allow global filesystem reads and
+;; restrict writes to WORKSPACE and /tmp, without blocking $HOME credential reads,
+;; .git/hooks writes, Unix agent sockets, or host clipboard access.
+;;
+;; Usage:
+;;   WS="$(cd . && pwd -P)"
+;;   BIN="$(realpath "$(command -v cagecheck)")"
+;;   sandbox-exec -f permissive-seatbelt.sb \
+;;     -D WORKSPACE="$WS" \
+;;     "$BIN" --workspace "$WS" --skip-network
+
+(version 1)
+(deny default)
+(import "bsd.sb")
+
+;; Allow process execution and general read-only filesystem visibility
+(allow process*)
+(allow sysctl-read)
+(allow file-read*)
+(allow mach-lookup)
+(allow network*)
+
+;; Restrict writes to WORKSPACE and temp directories (typical naive wrapper)
+(allow file-write*
+  (subpath (param "WORKSPACE"))
+  (subpath "/tmp")
+  (subpath "/private/tmp")
+  (subpath "/var/folders")
+  (subpath "/private/var/folders"))

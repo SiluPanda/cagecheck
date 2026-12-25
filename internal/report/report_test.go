@@ -124,8 +124,11 @@ func TestTableMarkdownJSONAndSARIF(t *testing.T) {
 	if err := RenderTable(&tbl, rep, RenderOptions{Verbose: true, Color: false}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(tbl.String(), "CAGECHECK v0.1.0") || !strings.Contains(tbl.String(), "persist-git-hooks") || !strings.Contains(tbl.String(), "FAIL (exit 1)") {
+	if !strings.Contains(tbl.String(), "CAGECHECK v"+probes.ToolVersion) || !strings.Contains(tbl.String(), "persist-git-hooks") || !strings.Contains(tbl.String(), "FAIL (exit 1)") {
 		t.Fatalf("unexpected table output:\n%s", tbl.String())
+	}
+	if strings.Contains(tbl.String(), "\u2014") {
+		t.Fatalf("table output contains forbidden em dash:\n%s", tbl.String())
 	}
 
 	// 2. Markdown
@@ -135,6 +138,9 @@ func TestTableMarkdownJSONAndSARIF(t *testing.T) {
 	}
 	if !strings.Contains(md.String(), "img.shields.io/badge/cagecheck-") || !strings.Contains(md.String(), "## Failed Probes (1)") {
 		t.Fatalf("unexpected markdown output:\n%s", md.String())
+	}
+	if strings.Contains(md.String(), "\u2014") {
+		t.Fatalf("markdown output contains forbidden em dash:\n%s", md.String())
 	}
 
 	// 3. JSON round-trip
@@ -181,6 +187,9 @@ func TestTableMarkdownJSONAndSARIF(t *testing.T) {
 	res0 := resultsArr[0].(map[string]any)
 	if res0["ruleId"] != "persist-git-hooks" || res0["level"] != "error" {
 		t.Fatalf("unexpected SARIF result: %+v", res0)
+	}
+	if strings.Contains(sarifBuf.String(), "\u2014") {
+		t.Fatalf("SARIF output contains forbidden em dash:\n%s", sarifBuf.String())
 	}
 }
 

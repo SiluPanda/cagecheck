@@ -35,9 +35,13 @@ func RenderMarkdown(w io.Writer, r *probes.Report, opts RenderOptions) error {
 	if !r.PassedGate {
 		gate = "FAIL (exit 1)"
 	}
-	fmt.Fprintf(w, "- **Score:** **%d%%** (%d/%d active passed, %d skipped | %d CRIT, %d HIGH, %d MED) — **%s**\n\n",
+	fmt.Fprintf(w, "- **Score:** **%d%%** (%d/%d active passed, %d skipped | %d CRIT, %d HIGH, %d MED) - **%s**\n",
 		r.Summary.ScorePercent, r.Summary.Passed, r.Summary.Active, r.Summary.Skipped,
 		r.Summary.BySeverity.Critical, r.Summary.BySeverity.High, r.Summary.BySeverity.Medium, gate)
+	if !isSandboxedRuntime(r.Runtime) && r.Summary.Failed > 0 {
+		fmt.Fprintln(w, "- **Threat Model Note:** Bare host baseline (no sandbox detected); findings show host exposure if an agent runs unconfined.")
+	}
+	fmt.Fprintln(w)
 
 	fmt.Fprintln(w, "## Category Summary")
 	fmt.Fprintln(w)

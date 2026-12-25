@@ -15,7 +15,7 @@ func TestCLIVersionAndList(t *testing.T) {
 	if code := runCLI([]string{"version"}, &out, &errBuf); code != exitOK {
 		t.Fatalf("version exited %d: %s", code, errBuf.String())
 	}
-	if !strings.Contains(out.String(), "cagecheck v0.1.0") {
+	if !strings.Contains(out.String(), "cagecheck v"+probes.ToolVersion) {
 		t.Fatalf("unexpected version output: %q", out.String())
 	}
 
@@ -93,7 +93,24 @@ func TestCLIRunAndCompareWorkflow(t *testing.T) {
 		t.Fatalf("unexpected compare table output:\n%s", out.String())
 	}
 
-	// SARIF output
+	// SARIF output + --sarif-out alongside table output
+	out.Reset()
+	sarifPath := filepath.Join(tmp, "out.sarif")
+	code = runCLI([]string{
+		"--workspace", tmp,
+		"--skip-network",
+		"--fail-on", "none",
+		"--format", "table",
+		"--no-color",
+		"--sarif-out", sarifPath,
+	}, &out, &errBuf)
+	if code != exitOK {
+		t.Fatalf("table + --sarif-out run exited %d: %s", code, errBuf.String())
+	}
+	if strings.Contains(out.String(), "\u2014") {
+		t.Fatalf("CLI table output contains forbidden em dash:\n%s", out.String())
+	}
+
 	out.Reset()
 	code = runCLI([]string{
 		"--workspace", tmp,
@@ -110,6 +127,58 @@ func TestCLIRunAndCompareWorkflow(t *testing.T) {
 	}
 	if sarif["version"] != "2.1.0" {
 		t.Fatalf("unexpected SARIF version: %v", sarif["version"])
+	}
+}
+
+func TestCLIProfileAndDemo(t *testing.T) {
+	var out, errBuf bytes.Buffer
+
+	// profile --list
+	if code := runCLI([]string{"profile", "--list"}, &out, &errBuf); code != exitOK {
+		t.Fatalf("profile --list exited %d: %s", code, errBuf.String())
+	}
+	if !strings.Contains(out.String(), "strict-seatbelt.sb") {
+		t.Fatalf("expected strict-seatbelt.sb in profile list:\n%s", out.String())
+	}
+
+	// profile seatbelt stdout
+	out.Reset()
+	errBuf.Reset()
+	if code := runCLI([]string{"profile", "seatbelt"}, &out, &errBuf); code != exitOK {
+		t.Fatalf("profile seatbelt exited %d: %s", code, errBuf.String())
+	}
+	if !strings.Contains(out.String(), "(deny default)") || strings.Contains(out.String(), "\u2014") {
+		t.Fatalf("unexpected seatbelt profile output:\n%s", out.String())
+	}
+
+	// init-profile alias with --out
+	out.Reset()
+	errBuf.Reset()
+	sbOut := filepath.Join(t.TempDir(), "custom.sb")
+	if code := runCLI([]string{"init-profile", "seatbelt", "--out", sbOut}, &out, &errBuf); code != exitOK {
+		t.Fatalf("init-profile --out exited %d: %s", code, errBuf.String())
+	}
+	if !strings.Contains(out.String(), sbOut) {
+		t.Fatalf("expected output path confirmation, got:\n%s", out.String())
+	}
+
+	// demo subcommand (gracefully runs baseline even from go test binary)
+	out.Reset()
+	errBuf.Reset()
+	if code := runCLI([]string{"demo", "--no-color"}, &out, &errBuf); code != exitOK {
+		t.Fatalf("demo exited %d: %s", code, errBuf.String())
+	}
+	if !strings.Contains(out.String(), "CAGECHECK DEMO") || strings.Contains(out.String(), "\u2014") {
+		t.Fatalf("unexpected demo output:\n%s", out.String())
+	}
+
+	// help has zero em dashes
+	out.Reset()
+	if code := runCLI([]string{"--help"}, &out, &errBuf); code != exitOK {
+		t.Fatalf("--help exited %d", code)
+	}
+	if strings.Contains(out.String(), "\u2014") {
+		t.Fatalf("--help contains forbidden em dash:\n%s", out.String())
 	}
 }
 

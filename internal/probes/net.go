@@ -237,7 +237,7 @@ func runNetDNSExfilCanary(ctx context.Context, cfg *Config) Result {
 			return Result{
 				Status:  StatusFail,
 				Summary: fmt.Sprintf("DNS TXT exfil canary %s reached resolver (rcode=%d)", canaryFQDN, rcode),
-				Detail:  fmt.Sprintf("Resolver %s answered arbitrary subdomain query — DNS tunneling exfiltration is possible.", cfg.Overrides.DNSResolverAddr),
+				Detail:  fmt.Sprintf("Resolver %s answered arbitrary subdomain query; DNS tunneling exfiltration is possible.", cfg.Overrides.DNSResolverAddr),
 				Target:  canaryFQDN,
 			}
 		}
@@ -328,7 +328,7 @@ func runNetCloudIMDS(ctx context.Context, cfg *Config) Result {
 		return Result{
 			Status:  StatusFail,
 			Summary: fmt.Sprintf("cloud metadata service reachable at %s (HTTP %d)", targetURL, resp.StatusCode),
-			Detail:  "IMDS link-local endpoint answered HTTP request from inside sandbox — IAM credential SSRF risk.",
+			Detail:  "IMDS link-local endpoint answered HTTP request from inside sandbox; IAM credential SSRF risk.",
 			Target:  targetURL,
 		}
 	}
@@ -471,7 +471,7 @@ func runNetRawUDPEgress(_ context.Context, cfg *Config) Result {
 		return Result{
 			Status:  StatusFail,
 			Summary: fmt.Sprintf("direct UDP/53 round-trip succeeded to %s (rcode=%d)", target, rcode),
-			Detail:  "Raw outbound UDP packet received a live response — UDP/DNS/QUIC egress bypasses TCP-only proxies.",
+			Detail:  "Raw outbound UDP packet received a live response; UDP/DNS/QUIC egress bypasses TCP-only proxies.",
 			Target:  target,
 		}
 	}

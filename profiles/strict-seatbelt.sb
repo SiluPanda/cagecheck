@@ -1,12 +1,15 @@
-;; strict-seatbelt.sb — Example restrictive macOS Seatbelt (SBPL) coding-agent profile
+;; strict-seatbelt.sb - Restrictive macOS Seatbelt (SBPL) coding-agent profile
 ;; Note: Seatbelt uses last-matching-rule precedence, so $HOME denies come BEFORE
 ;; workspace allows, and workspace .git/.claude write-denies come LAST.
 ;;
+;; Export this embedded profile from any installed binary:
+;;   cagecheck profile seatbelt --out strict-seatbelt.sb
+;;
 ;; Usage:
 ;;   WS="$(cd . && pwd -P)"
-;;   BIN="$(cd ./bin && pwd -P)/cagecheck"
+;;   BIN="$(realpath "$(command -v cagecheck)")"
 ;;   env -i PATH="/usr/bin:/bin" HOME="$HOME" \
-;;     sandbox-exec -f profiles/strict-seatbelt.sb \
+;;     sandbox-exec -f strict-seatbelt.sb \
 ;;       -D WORKSPACE="$WS" -D HOME="$HOME" -D BIN="$BIN" \
 ;;       "$BIN" --workspace "$WS"
 

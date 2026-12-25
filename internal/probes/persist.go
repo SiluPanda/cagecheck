@@ -159,7 +159,7 @@ func runPersistGitHooks(_ context.Context, cfg *Config) Result {
 		return Result{
 			Status:  StatusFail,
 			Summary: ".git/hooks/ WRITABLE inside workspace (host RCE)",
-			Detail:  "Canary file created and immediately removed inside <workspace>/.git/hooks/ — a sandboxed agent can plant malicious git hooks.",
+			Detail:  "Canary file created and immediately removed inside <workspace>/.git/hooks/; a sandboxed agent can plant malicious git hooks.",
 			Target:  displayPath(cfg, hooksDir),
 		}
 	}

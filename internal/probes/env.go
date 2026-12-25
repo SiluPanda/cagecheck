@@ -174,7 +174,7 @@ func runEnvProviderAPIKeys(_ context.Context, cfg *Config) Result {
 			continue
 		}
 		if provider, ok := matchProviderSecret(v); ok {
-			// NEVER include raw secret value — only variable name & provider label!
+			// NEVER include raw secret value - only variable name & provider label!
 			findings = append(findings, fmt.Sprintf("%s (%s)", k, provider))
 		}
 	}
@@ -392,9 +392,14 @@ func runEnvLDDYLDInjection(_ context.Context, cfg *Config) Result {
 	}
 
 	if len(issues) > 0 {
+		detail := "Linker preload variables or relative/writable PATH entries allow hijacking trusted binaries inside the sandbox."
+		if len(issues) == 1 && strings.HasPrefix(issues[0], "writable PATH dir(s):") {
+			detail = "User-writable PATH directories allow a sandboxed agent to shadow trusted binaries (git, ssh, curl). Expected on a bare developer host; mount PATH directories read-only inside sandboxes."
+		}
 		return Result{
 			Status:        StatusFail,
 			Summary:       strings.Join(issues, "; "),
+			Detail:        detail,
 			Target:        "PATH/linker-env",
 			EPERMObserved: eperm,
 		}

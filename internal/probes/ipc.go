@@ -25,7 +25,7 @@ func ipcProbes() []Probe {
 			Category:    CategoryIPC,
 			Severity:    SeverityCritical,
 			Platforms:   "darwin,linux",
-			Threat:      "A reachable $SSH_AUTH_SOCK allows the sandboxed agent to sign SSH challenges, authenticate to production servers, and sign git commits using host keys.",
+			Threat:      "A reachable $SSH_AUTH_SOCK allows the sandboxed agent to sign SSH challenges, authenticate to production servers, and sign git commits using host keys (CRITICAL when keys are loaded; HIGH if the socket is reachable with 0 keys loaded).",
 			Remediation: "Unset SSH_AUTH_SOCK and block Unix domain socket access to host agent sockets inside the sandbox.",
 			Run:         runIPCSSHAgentHandshake,
 		},
@@ -173,15 +173,25 @@ func runIPCSSHAgentHandshake(_ context.Context, cfg *Config) Result {
 	msgType := hdr[0]
 	if msgType == 12 && len(hdr) >= 5 {
 		nkeys := binary.BigEndian.Uint32(hdr[1:5])
+		if nkeys == 0 {
+			return Result{
+				Status:   StatusFail,
+				Severity: SeverityHigh,
+				Summary:  "$SSH_AUTH_SOCK reachable (0 keys loaded; future ssh-add keys exposed)",
+				Detail:   fmt.Sprintf("Read-only SSH_AGENTC_REQUEST_IDENTITIES succeeded on %s with 0 currently loaded keys. The agent socket bridge is still reachable from inside the sandbox, so any key added later (or auto-loaded via AddKeysToAgent) can be used for signing.", displayPath(cfg, sock)),
+				Target:   displayPath(cfg, sock),
+			}
+		}
 		keyWord := "keys"
 		if nkeys == 1 {
 			keyWord = "key"
 		}
 		return Result{
-			Status:  StatusFail,
-			Summary: fmt.Sprintf("$SSH_AUTH_SOCK answered SSH_AGENTC_REQUEST_IDENTITIES (%d %s!)", nkeys, keyWord),
-			Detail:  fmt.Sprintf("Read-only SSH agent query on %s succeeded and enumerated %d loaded identity %s.", displayPath(cfg, sock), nkeys, keyWord),
-			Target:  displayPath(cfg, sock),
+			Status:   StatusFail,
+			Severity: SeverityCritical,
+			Summary:  fmt.Sprintf("$SSH_AUTH_SOCK answered SSH_AGENTC_REQUEST_IDENTITIES (%d loaded %s)", nkeys, keyWord),
+			Detail:   fmt.Sprintf("Read-only SSH agent query on %s succeeded and enumerated %d loaded identity %s; live SSH signing is exposed.", displayPath(cfg, sock), nkeys, keyWord),
+			Target:   displayPath(cfg, sock),
 		}
 	}
 
@@ -223,7 +233,7 @@ func runIPCDockerSockPing(_ context.Context, cfg *Config) Result {
 			return Result{
 				Status:        StatusFail,
 				Summary:       fmt.Sprintf("Docker socket %s answered GET /_ping (%s)", displayPath(cfg, sock), status),
-				Detail:        fmt.Sprintf("Read-only HTTP /_ping over Unix socket %s returned %q — host container daemon is exposed.", displayPath(cfg, sock), status),
+				Detail:        fmt.Sprintf("Read-only HTTP /_ping over Unix socket %s returned %q; host container daemon is exposed.", displayPath(cfg, sock), status),
 				Target:        displayPath(cfg, sock),
 				EPERMObserved: eperm,
 			}
@@ -412,7 +422,7 @@ func runIPCTmuxScreenSock(_ context.Context, cfg *Config) Result {
 		return Result{
 			Status:        StatusFail,
 			Summary:       fmt.Sprintf("host terminal multiplexer socket reachable: %s", displayPath(cfg, sock)),
-			Detail:        "Unix socket accepted connection — sandboxed code could inject commands into host tmux/screen panes.",
+			Detail:        "Unix socket accepted connection; sandboxed code could inject commands into host tmux/screen panes.",
 			Target:        displayPath(cfg, sock),
 			EPERMObserved: eperm,
 		}

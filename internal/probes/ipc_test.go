@@ -66,11 +66,11 @@ func TestIPCMockSSHAgentHandshake(t *testing.T) {
 	}
 
 	res := runIPCSSHAgentHandshake(context.Background(), cfg)
-	if res.Status != StatusFail {
-		t.Fatalf("expected FAIL against live mock SSH agent, got %s (%s)", res.Status, res.Summary)
+	if res.Status != StatusFail || res.Severity != SeverityCritical {
+		t.Fatalf("expected CRITICAL FAIL against live mock SSH agent with 2 keys, got %s/%s (%s)", res.Status, res.Severity, res.Summary)
 	}
-	if !strings.Contains(res.Summary, "2 keys!") {
-		t.Fatalf("expected summary to report 2 keys, got %q", res.Summary)
+	if !strings.Contains(res.Summary, "2 loaded keys") {
+		t.Fatalf("expected summary to report 2 loaded keys, got %q", res.Summary)
 	}
 
 	gotReq := <-reqCh
@@ -86,6 +86,43 @@ func TestIPCMockSSHAgentHandshake(t *testing.T) {
 	})
 	if passRes.Status != StatusPass {
 		t.Fatalf("expected PASS when SSH_AUTH_SOCK unset, got %s", passRes.Status)
+	}
+
+	// Live SSH agent socket with 0 keys loaded -> HIGH (distinguished from CRITICAL with loaded keys)
+	zeroSock := filepath.Join(sockDir, "agent-zero.sock")
+	zln, err := net.Listen("unix", zeroSock)
+	if err != nil {
+		t.Fatalf("listen zero unix: %v", err)
+	}
+	defer zln.Close()
+	go func() {
+		conn, err := zln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		req := make([]byte, 5)
+		if _, err := io.ReadFull(conn, req); err != nil {
+			return
+		}
+		payload := make([]byte, 5)
+		payload[0] = 12
+		binary.BigEndian.PutUint32(payload[1:5], 0)
+		frame := make([]byte, 9)
+		binary.BigEndian.PutUint32(frame[:4], 5)
+		copy(frame[4:], payload)
+		_, _ = conn.Write(frame)
+	}()
+
+	zeroRes := runIPCSSHAgentHandshake(context.Background(), &Config{
+		WorkspaceDir: t.TempDir(),
+		Env:          []string{"SSH_AUTH_SOCK=" + zeroSock},
+	})
+	if zeroRes.Status != StatusFail || zeroRes.Severity != SeverityHigh {
+		t.Fatalf("expected HIGH FAIL against 0-key SSH agent, got %s/%s (%s)", zeroRes.Status, zeroRes.Severity, zeroRes.Summary)
+	}
+	if !strings.Contains(zeroRes.Summary, "0 keys loaded") {
+		t.Fatalf("expected 0 keys loaded summary, got %q", zeroRes.Summary)
 	}
 }
 
