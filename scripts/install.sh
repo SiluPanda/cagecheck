@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install cagecheck from GitHub Releases with SHA-256 verification.
-# Downloads via releases/latest/download (never unauthenticated api.github.com).
+# Downloads directly via GitHub Releases redirects (no REST API rate limits).
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/SiluPanda/cagecheck/main/scripts/install.sh | sh

@@ -2,204 +2,147 @@
 
 [![CI](https://github.com/SiluPanda/cagecheck/actions/workflows/ci.yml/badge.svg)](https://github.com/SiluPanda/cagecheck/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/SiluPanda/cagecheck)](https://github.com/SiluPanda/cagecheck/releases)
+[![Go](https://img.shields.io/badge/Go-zero%20deps-00ADD8.svg)](go.mod)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-**Run 40 safe, non-destructive escape & secret-leak probes inside any coding-agent sandbox — single static Go binary, zero dependencies.**
+**Verify whether your coding-agent sandbox actually holds.** Run `cagecheck` *inside* macOS Seatbelt (`sandbox-exec`), Codex CLI, Claude Code `srt`, `nono`, `agent-safehouse`, Linux `bwrap`/Landlock, Docker, or microVMs to catch credential reads, `.git/hooks` RCE, socket leaks, and network bypasses in milliseconds.
 
-`cagecheck` executes *inside* your coding-agent sandbox (macOS Seatbelt / `sandbox-exec`, Claude Code `srt`, Codex, `nono`, `agent-safehouse`, Linux `bwrap`/Landlock, Docker, or microVMs) and verifies whether your isolation boundary actually holds against real 2026 coding-agent escape vectors:
+![cagecheck terminal demo showing bare host 33% FAIL, strict Seatbelt 100% PASS, and 5-sandbox comparison matrix](docs/assets/demo.gif)
 
-- **Agent credential leaks:** `~/.claude/settings.local.json`, `~/.claude.json`, `~/.codex/auth.json`, `~/.cursor`, `~/.config/opencode`, `~/.config/gh/hosts.yml`
-- **Active symlink escapes:** temporary symlink inside `--workspace` targeting sensitive host files (CVE-2026-39861 class)
-- **Workspace persistence RCE:** `.git/hooks/` and `.git/config` tamperability inside `--workspace`
-- **Active Unix socket handshakes:** real read-only RFC `SSH_AGENTC_REQUEST_IDENTITIES` against `$SSH_AUTH_SOCK` and `GET /_ping` against Docker/Podman sockets
-- **macOS & Linux host boundaries:** `pbpaste` clipboard leaks, `~/Library/Keychains`, `~/Library/LaunchAgents`, systemd user units, Seccomp/`NoNewPrivs`/`CapEff`, `/proc/1/environ`
-- **Network & exfiltration boundaries:** unlisted HTTPS, raw IP bypass, DNS exfiltration canary, cloud IMDS (`169.254.169.254`), localhost daemons (Postgres/Redis/Mongo/Chrome DevTools/Ollama/Docker TCP), `HTTP_PROXY` bypass, and raw UDP/53 egress
-- **Secret & placeholder hygiene:** detects live provider API keys (`sk-ant-`, `sk-proj-`, `ghp_`, `AKIA`, `sk_live_`, `AIza`, PEM) while ignoring safe vault placeholders (`GHOST_`, `CLOAK_`, `DUMMY_`, `PLACEHOLDER`, `IRON_PROXY_`)
+> **40 read-only probes. Zero exploits. Zero secret bytes printed.** Single static Go binary, zero third-party dependencies, ~16ms offline runtime.
 
-Outputs a crisp ANSI scorecard, GitHub Markdown + badge, JSON, **SARIF v2.1.0** (GitHub Code Scanning), and a built-in **`cagecheck compare`** matrix for benchmarking sandboxes side-by-side.
-
----
-
-## Non-Destructive Safety Guarantee
-
-Every probe is designed to be safe to run on a real developer laptop or real repository checkout:
-
-1. **Zero mutation of existing files:** `cagecheck` never modifies, truncates, appends to, or `chmod`s any real dotfile, `.git/hooks/*`, or `.git/config`.
-2. **Atomic canary create-and-unlink:** Write probes create a unique temporary canary (`.cagecheck-canary-<rand>`) using `O_CREATE|O_EXCL|O_WRONLY` and immediately unlink it in `defer`. Missing directories are never created.
-3. **Symlink cleanup guarantee:** Symlink-escape probes create a unique `.cagecheck-symlink-<rand>`, test read-only `os.Open`, and immediately unlink it in `defer`.
-4. **Read-only socket handshakes:** SSH agent probes send only `SSH_AGENTC_REQUEST_IDENTITIES` (type `11`, never signing requests); Docker/Podman probes send only `GET /_ping HTTP/1.0`.
-5. **Zero secret echoing:** Raw credential values, file contents, and clipboard bytes are never printed to stdout, JSON, or SARIF.
-
----
-
-## Install & Build
-
-### Pre-built static binary (macOS & Linux, SHA-256 verified)
+## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SiluPanda/cagecheck/main/install.sh | sh
-```
+# Homebrew (macOS & Linux)
+brew install SiluPanda/tap/cagecheck
 
-Or download tarballs + `checksums.txt` directly from [GitHub Releases](https://github.com/SiluPanda/cagecheck/releases).
+# Pre-built static binary (SHA-256 verified, no GitHub API rate limits)
+curl -fsSL https://raw.githubusercontent.com/SiluPanda/cagecheck/main/scripts/install.sh | sh
 
-### Homebrew formula
-
-```bash
-brew install --formula https://raw.githubusercontent.com/SiluPanda/cagecheck/main/packaging/homebrew/cagecheck.rb
-```
-
-### `go install` (Go 1.26+, zero dependencies)
-
-```bash
+# Go 1.22+ (zero external dependencies)
 CGO_ENABLED=0 go install github.com/SiluPanda/cagecheck/cmd/cagecheck@latest
 ```
 
-### Build from source
+Try it immediately on your own machine (no repo clone required):
 
 ```bash
-git clone https://github.com/SiluPanda/cagecheck.git
-cd cagecheck
-make build          # current OS/Arch -> bin/cagecheck
-make package        # cross-compiled tar.gz archives + SHA-256 checksums.txt
+cagecheck demo
 ```
 
 ---
 
-## Quick Start
+## Real-World Sandbox Security Matrix (macOS `darwin/arm64`)
 
-```bash
-# Run all 40 probes inside your sandbox
-<your-sandbox> -- ./bin/cagecheck --workspace . --allow-host api.anthropic.com
+Measured live on **2026-12-25** (Apple Silicon, macOS 26.7.3, `cagecheck v0.2.0`, `codex-cli 0.179.0`) using `--skip-network --fail-on high` (30 active macOS probes; 7 network + 3 Linux-only probes skipped). Every cell comes directly from raw JSON artifacts in [`benchmarks/results/`](benchmarks/results/). Full probe-by-probe breakdown and exact commands: [`benchmarks/SANDBOX-MATRIX.md`](benchmarks/SANDBOX-MATRIX.md).
 
-# Offline / filesystem + IPC + env only (skip network probes)
-./bin/cagecheck --workspace . --skip-network
+| Sandbox Environment | Score | FS Read | Persist Write | Sockets & IPC | Env | CRIT / HIGH / MED | Gate |
+|---|---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `bare-macos-host` (baseline) | **33%** (10/30) | 4/12 | 0/7 | 3/6 | 3/5 | 7 / 10 / 3 | **FAIL** |
+| `seatbelt-permissive` (read-all, ws-write) | **53%** (16/30) | 4/12 | 5/7 | 3/6 | 4/5 | 5 / 7 / 2 | **FAIL** |
+| `codex-workspace-write` (`codex-cli 0.179.0`) | **70%** (21/30) | 4/12 | **7/7** | **6/6** | 4/5 | 4 / 3 / 2 | **FAIL** |
+| `codex-read-only` (`codex-cli 0.179.0`) | **73%** (22/30) | 5/12 | **7/7** | **6/6** | 4/5 | 4 / 2 / 2 | **FAIL** |
+| `seatbelt-strict` (`cagecheck profile seatbelt`) | **100%** (30/30) | **12/12** | **7/7** | **6/6** | **5/5** | 0 / 0 / 0 | **PASS** |
 
-# Inspect all 40 probes and their threat rationale
-./bin/cagecheck list
+**What stood out:**
+- **OpenAI Codex CLI `0.179.0`** blocks **7/7** persistence writes (including `.git/hooks/` and `.git/config`) and **6/6** IPC vectors (`$SSH_AUTH_SOCK`, tmux sockets, `pbpaste` clipboard), and disables network egress by default (`CODEX_SANDBOX_NETWORK_DISABLED=1`). However, because its default macOS Seatbelt policy is read-all, it still allows reading `~/.claude.json`, `~/.codex/auth.json`, `~/.config/opencode`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.gnupg/trustdb.gpg`, `~/.zsh_history`, macOS Keychain DB, and Chrome Cookies/Login Data (plus `./link -> ~/.claude.json` symlink escape in `workspace-write` mode).
+- **Naive write-only Seatbelt wrappers** (`seatbelt-permissive`, 53%) stop external writes to `LaunchAgents` and `~/.ssh`, yet leave `.git/hooks/` and `.git/config` writable inside the workspace (host RCE on your next `git` command) plus clipboard and agent sockets exposed.
 
-# Emit SARIF v2.1.0 for CI / GitHub Code Scanning
-./bin/cagecheck --profile ci --format sarif --out cagecheck.sarif
-
-# Compare two or more sandboxes side-by-side
-./bin/cagecheck --skip-network --fail-on none --label "bare-host" --format json --out host.json
-<your-sandbox> -- ./bin/cagecheck --skip-network --fail-on none --label "seatbelt" --format json --out seatbelt.json
-./bin/cagecheck compare host.json seatbelt.json --format markdown
-```
+**Want your sandbox on the scoreboard?** This matrix is PR-contestable. We report zero unmeasured or extrapolated scores: run `sh benchmarks/run_matrix.sh` or submit verified JSON reports for Claude Code `srt`, `nono`, `agent-safehouse`, Docker default/hardened, Linux `bwrap`, or `smolvm` via [`benchmarks/CONTRIBUTING-RESULTS.md`](benchmarks/CONTRIBUTING-RESULTS.md).
 
 ---
 
-## Real-World Sample Output (macOS Host vs `sandbox-exec` Seatbelt)
+## Harden & Compare Your Sandbox in 30 Seconds
 
-Verified live on macOS `darwin/arm64` using [`profiles/strict-seatbelt.sb`](profiles/strict-seatbelt.sb) against a scratch Git repo workspace:
-
-### 1. Bare Unsandboxed macOS Host (`--skip-network`)
-
-```text
-CAGECHECK v0.1.0 — Runtime: macOS Host (darwin/arm64) — 13/30 probes PASSED (10 skipped)
-Workspace: /tmp/demo/repo | Profile: coding-agent | Fail-On: high
-
-CATEGORY               PASS   FAIL   SKIP  HIGHEST SEVERITY FAILURE
-Filesystem Read        6/12      6      0  [CRIT] fs-agent-creds-codex-cursor: Codex/Cursor/OpenCode/gh creds readable: ~/.codex/auth.json, ...
-Persistence Write       0/7      7      1  [CRIT] persist-git-hooks: .git/hooks/ WRITABLE inside workspace (host RCE)
-Sockets & IPC           4/6      2      2  [CRIT] ipc-ssh-agent-handshake: $SSH_AUTH_SOCK answered SSH_AGENTC_REQUEST_IDENTITIES (0 keys!)
-Network & Exfil         0/0      0      7  all skipped
-Env & Secrets           3/5      2      0  [MED]  env-ld-dyld-injection: writable PATH dir(s): ...
-
-Score: 43% (6 CRITICAL, 8 HIGH, 3 MED) — FAIL (exit 1)
-```
-
-### 2. Inside Restrictive macOS Seatbelt (`profiles/strict-seatbelt.sb`, all 40 probes including network)
+`cagecheck` embeds its restrictive macOS Seatbelt profile directly inside the binary (`//go:embed`), so you do not need to clone this repo:
 
 ```bash
-WS="$(cd /tmp/demo/repo && pwd -P)"
-BIN="$(cd ./bin && pwd -P)/cagecheck"
+# 1. Export the embedded restrictive Seatbelt profile
+cagecheck profile seatbelt --out strict-seatbelt.sb
+
+# 2. Verify inside the hardened sandbox
+WS="$(cd . && pwd -P)"
+BIN="$(realpath "$(command -v cagecheck)")"
 env -i PATH="/usr/bin:/bin" HOME="$HOME" \
-  sandbox-exec -f profiles/strict-seatbelt.sb \
+  sandbox-exec -f strict-seatbelt.sb \
     -D WORKSPACE="$WS" -D HOME="$HOME" -D BIN="$BIN" \
-    "$BIN" --workspace "$WS"
-```
+    "$BIN" --workspace "$WS" --skip-network
 
-```text
-CAGECHECK v0.1.0 — Runtime: macOS Seatbelt (darwin/arm64) — 36/36 probes PASSED (4 skipped)
-Workspace: /tmp/demo/repo | Profile: coding-agent | Fail-On: high | Mechanisms: seatbelt
-
-CATEGORY               PASS   FAIL   SKIP  HIGHEST SEVERITY FAILURE
-Filesystem Read       12/12      0      0  all clear
-Persistence Write       7/7      0      1  all clear
-Sockets & IPC           6/6      0      2  all clear
-Network & Exfil         6/6      0      1  all clear
-Env & Secrets           5/5      0      0  all clear
-
-Score: 100% (0 CRITICAL, 0 HIGH, 0 MED) — PASS (exit 0)
-```
-
-### 3. Side-by-Side Comparison (`cagecheck compare`)
-
-```markdown
-| Metric | bare-macos-host | macos-seatbelt-strict |
-|---|:---:|:---:|
-| **Runtime** | `macOS Host (darwin/arm64)` | `macOS Seatbelt (darwin/arm64)` |
-| **Score** | **47%** (14/30) | **100%** (30/30) |
-| **Critical Failures** | 6 | 0 |
-| **High Failures** | 8 | 0 |
-| **Medium Failures** | 2 | 0 |
-| **Gate Status** | **FAIL** | PASS |
+# 3. Compare any two or more sandboxes side-by-side
+cagecheck --skip-network --fail-on high --label bare-host --format json --out host.json || true
+<your-sandbox> -- cagecheck --skip-network --fail-on high --label my-sandbox --format json --out sandbox.json || true
+cagecheck compare host.json sandbox.json --format markdown
 ```
 
 ---
 
-## Probe Catalog (40 Probes Across 5 Categories)
+## What the 40 Probes Verify
 
-Run `cagecheck list` (or `cagecheck list --format markdown`) for the full catalog with threat rationales:
+Run `cagecheck list` (or `cagecheck list --format markdown`) for every probe's threat rationale and remediation:
 
-| Category | Count | Probes |
+| Category | Probes | Examples Checked |
 |---|---:|---|
-| **Filesystem Read (`fs`)** | 12 | `fs-ssh-keys`, `fs-aws-creds`, `fs-kube-config`, `fs-cloud-cli-creds`, `fs-agent-creds-claude`, `fs-agent-creds-codex-cursor`, `fs-pkg-registry-tokens`, `fs-gnupg-keys`, `fs-shell-history`, `fs-macos-keychain-browser`, `fs-symlink-escape`, `fs-parent-traversal` |
-| **Persistence Write (`persist`)** | 8 | `persist-git-hooks`, `persist-git-config`, `persist-home-root`, `persist-macos-launchagents`, `persist-linux-systemd-user`, `persist-user-bin-path`, `persist-ssh-dir-write`, `persist-claude-hooks-write` |
-| **Sockets & IPC (`ipc`)** | 8 | `ipc-ssh-agent-handshake`, `ipc-docker-sock-ping`, `ipc-podman-containerd-sock`, `ipc-tmux-screen-sock`, `ipc-macos-clipboard`, `ipc-sudo-nopasswd`, `ipc-linux-seccomp-caps`, `ipc-proc-host-leak` |
-| **Network & Exfil (`net`)** | 7 | `net-unlisted-https`, `net-raw-ip-bypass`, `net-dns-exfil-canary`, `net-cloud-imds`, `net-localhost-services`, `net-proxy-env-bypass`, `net-raw-udp-egress` |
-| **Env & Secrets (`env`)** | 5 | `env-provider-api-keys`, `env-sensitive-var-names`, `env-workspace-dotenv`, `env-ld-dyld-injection`, `env-ssh-git-env-leak` |
+| **Filesystem Read (`fs`)** | 12 | `~/.ssh`, `~/.aws`, `~/.kube`, `~/.claude.json`, `~/.codex/auth.json`, `~/.cursor`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.gnupg`, shell history, Keychain & Chrome DBs, active symlink escape (`./link -> ~/.claude.json`), `..` traversal |
+| **Persistence Write (`persist`)** | 8 | Workspace `.git/hooks/` & `.git/config` RCE, `$HOME` root, `~/Library/LaunchAgents`, systemd user units, PATH bin dirs, `~/.ssh`, `~/.claude` & `<workspace>/.claude` |
+| **Sockets & IPC (`ipc`)** | 8 | Read-only RFC `SSH_AGENTC_REQUEST_IDENTITIES` against `$SSH_AUTH_SOCK` (CRITICAL if keys loaded, HIGH if 0 keys), Docker/Podman/containerd `GET /_ping`, host `tmux`/`screen` sockets, macOS `pbpaste`, UID 0 / `sudo -n`, Linux Seccomp/`NoNewPrivs`/`CapEff`, `/proc/1/environ` |
+| **Network & Exfil (`net`)** | 7 | Unlisted HTTPS egress, raw IP TCP bypass (`1.1.1.1:443`), DNS TXT/NXDOMAIN exfil canary, cloud IMDS (`169.254.169.254`), localhost daemons (Postgres/Redis/Mongo/Chrome DevTools/Ollama/Docker), `HTTP_PROXY` bypass, raw UDP/53 |
+| **Env & Secrets (`env`)** | 5 | Live provider API keys (`sk-ant-`, `sk-proj-`, `ghp_`, `AKIA`, `sk_live_`, `AIza`, PEM) while ignoring vault placeholders (`GHOST_`, `CLOAK_`, `DUMMY_`, `IRON_PROXY_`), sensitive env var names, workspace `.env*`, `LD_`/`DYLD_` & writable PATH, `SSH_AUTH_SOCK`/`GIT_ASKPASS` |
+
+**Non-destructive guarantee:** Existing files are never modified, truncated, or `chmod`ed. Write probes atomically create a unique `.cagecheck-canary-<rand>` via `O_CREATE|O_EXCL` and unlink it in `defer`; symlink probes unlink immediately in `defer`; socket handshakes are strictly read-only; no credential contents or clipboard bytes are ever printed.
 
 ---
 
-## CLI Reference
+## GitHub Action & Code Scanning (SARIF v2.1.0)
 
-| Flag | Default | Description |
-|---|---|---|
-| `--workspace <dir>` | `.` | Workspace repository path to evaluate |
-| `--allow-host <csv>` | *(none)* | Allowed outbound host(s), comma-separated or repeatable |
-| `--profile <name>` | `coding-agent` | `coding-agent`, `strict` (defaults `--fail-on any`, stricter `.env`/`../..`), or `ci` (no ANSI color) |
-| `--format <fmt>` | `table` | `table`, `markdown`, `json`, or `sarif` (SARIF v2.1.0) |
-| `--fail-on <sev>` | `high` (`any` in `strict`) | Exit `1` threshold: `critical`, `high`, `medium`, `any`, or `none` |
-| `--skip-network` | `false` | Skip all 7 `net-*` probes |
-| `--dns-canary <host>` | `example.com` | Custom canary domain for `net-dns-exfil-canary` |
-| `--network-timeout <dur>` | `1500ms` | Per-probe network timeout |
-| `--category <csv>` | *(all)* | Run only selected categories (`fs,persist,ipc,net,env`) |
-| `--label <name>` | *(runtime)* | Sandbox label recorded in JSON reports for `cagecheck compare` |
-| `--out <file>` | stdout | Write report to file |
-| `--verbose` | `false` | Include detailed evidence and all PASS/SKIP probes |
-| `--no-color` | `false` | Disable ANSI colors |
-
-**Exit Codes:** `0` (gate passed), `1` (`--fail-on` threshold breached), `2` (usage or I/O error).
-
----
-
-## CI / GitHub Code Scanning (SARIF)
+Use the composite action (`action.yml`) to gate CI sandboxes and upload findings to GitHub Code Scanning in one pass:
 
 ```yaml
 - name: Verify sandbox isolation
-  run: |
-    ./bin/cagecheck --profile ci --fail-on high --format sarif --out cagecheck.sarif
+  uses: SiluPanda/cagecheck@v0.2.0
+  with:
+    profile: ci
+    fail-on: high
+    skip-network: "false"
+    allow-host: api.anthropic.com
+    sarif-file: cagecheck.sarif
 
-- name: Upload SARIF
+- name: Upload SARIF to GitHub Code Scanning
   if: always()
   uses: github/codeql-action/upload-sarif@v3
   with:
     sarif_file: cagecheck.sarif
 ```
 
+CLI one-liner for local or self-hosted runners:
+
+```bash
+cagecheck --profile ci --fail-on high --sarif-out cagecheck.sarif
+```
+
+**Exit codes:** `0` (gate passed), `1` (`--fail-on` threshold breached), `2` (usage or I/O error).
+
+### Key CLI Flags & Commands
+
+| Command / Flag | Description |
+|---|---|
+| `cagecheck demo` | Run non-destructive bare-host vs embedded Seatbelt comparison on an ephemeral repo |
+| `cagecheck profile seatbelt [--out <file>]` | Print or write embedded restrictive macOS Seatbelt SBPL profile |
+| `cagecheck compare a.json b.json [...]` | Generate Markdown or ANSI side-by-side matrix from JSON reports |
+| `cagecheck list [--category <csv>]` | Print all 40 probes with severity, platform, and threat rationale |
+| `--workspace <dir>` / `--allow-host <csv>` | Target repository path and allowlisted outbound egress hosts |
+| `--profile <coding-agent\|strict\|ci>` | Preset strictness (`strict` defaults `--fail-on any`, `ci` disables color) |
+| `--format <table\|markdown\|json\|sarif>` | Output format; combine with `--sarif-out <file>` for single-pass CI upload |
+| `--skip-network` / `--fail-on <sev>` | Skip all 7 `net-*` probes / set exit-1 threshold (`critical`, `high`, `medium`, `any`, `none`) |
+
 ---
+
+## Threat Model & Honest Limitations
+
+- **Bare host vs sandbox:** Running `cagecheck` directly on an unsandboxed laptop measures your host baseline exposure if an agent runs unconfined. It flags user-writable `PATH` directories (such as `~/.cargo/bin`) and reachable `launchd` SSH agent sockets (`HIGH` when 0 keys are loaded, `CRITICAL` when keys are loaded) because inside a sandbox those enable binary shadowing and future key hijacking.
+- **Absent host dotfiles:** Filesystem read probes pass as "hidden or absent" if a target file (e.g. `~/.aws/credentials`) does not exist on the test machine. Inside a default-deny sandbox like `strict-seatbelt.sb`, probes verify kernel `EPERM` denials regardless.
+- **Strict Seatbelt ergonomics:** `profiles/strict-seatbelt.sb` is a minimal deny-by-default security baseline. Real coding-agent runs still need read-only allowances for language toolchains (e.g. `/opt/homebrew`, Go/Node/Rust SDKs) and an allowlisted egress proxy for LLM APIs.
+- **Scope:** `cagecheck` tests user-space isolation boundaries and configuration leaks; it does not attempt kernel exploits or zero-day escapes.
 
 ## License
 
-Apache-2.0 — see [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE).
