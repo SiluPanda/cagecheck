@@ -1,3 +1,9 @@
+# Homebrew formula for SiluPanda/homebrew-tap
+# Install via tap:
+#   brew install SiluPanda/tap/cagecheck
+#
+# Note: SHA-256 values below correspond to the published v0.1.0 release assets.
+# Update version and sha256 entries after publishing v0.2.0 tarballs.
 class Cagecheck < Formula
   desc "Run 40 safe, non-destructive escape and secret-leak probes inside any coding-agent sandbox"
   homepage "https://github.com/SiluPanda/cagecheck"

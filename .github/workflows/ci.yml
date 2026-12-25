@@ -18,12 +18,14 @@ jobs:
         with:
           go-version: "1.26"
 
-      - name: Verify zero third-party dependencies
+      - name: Verify zero third-party dependencies & shell scripts
         run: |
           if grep -q '^require' go.mod; then
             echo "go.mod must have zero external dependencies"
             exit 1
           fi
+          sh -n install.sh
+          sh -n scripts/install.sh
 
       - name: Vet
         run: go vet ./...
@@ -38,9 +40,11 @@ jobs:
           GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/cagecheck-linux-arm64 ./cmd/cagecheck
           GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/cagecheck-darwin-arm64 ./cmd/cagecheck
 
-      - name: Smoke test CLI & SARIF generation
+      - name: Smoke test CLI, embedded profiles & SARIF generation
         run: |
           ./bin/cagecheck version
           ./bin/cagecheck list --format json > /dev/null
-          ./bin/cagecheck --skip-network --fail-on none --format sarif --out cagecheck.sarif
+          ./bin/cagecheck profile seatbelt > /tmp/ci-strict-seatbelt.sb
+          test -s /tmp/ci-strict-seatbelt.sb
+          ./bin/cagecheck --skip-network --fail-on none --sarif-out cagecheck.sarif
           test -s cagecheck.sarif

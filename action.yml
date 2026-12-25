@@ -1,0 +1,127 @@
+name: "Cagecheck Sandbox Verifier"
+description: "Run 40 non-destructive escape and secret-leak probes inside a coding-agent sandbox with optional SARIF v2.1.0 output."
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  version:
+    description: "Release version tag to install (e.g. v0.2.0 or latest)"
+    required: false
+    default: "latest"
+  workspace:
+    description: "Workspace directory to evaluate"
+    required: false
+    default: "."
+  profile:
+    description: "Evaluation profile: coding-agent, strict, or ci"
+    required: false
+    default: "ci"
+  fail-on:
+    description: "Exit 1 threshold: critical, high, medium, any, or none"
+    required: false
+    default: "high"
+  format:
+    description: "Primary stdout/file report format: table, markdown, json, or sarif"
+    required: false
+    default: "table"
+  skip-network:
+    description: "Skip all 7 network and exfiltration probes (true or false)"
+    required: false
+    default: "false"
+  allow-host:
+    description: "Comma-separated list of allowed outbound egress hosts"
+    required: false
+    default: ""
+  category:
+    description: "Comma-separated probe categories (fs,persist,ipc,net,env)"
+    required: false
+    default: ""
+  label:
+    description: "Sandbox label recorded in JSON reports"
+    required: false
+    default: ""
+  out:
+    description: "Optional file path for primary report output"
+    required: false
+    default: ""
+  sarif-file:
+    description: "Optional SARIF v2.1.0 output file path (written alongside primary output)"
+    required: false
+    default: ""
+  verbose:
+    description: "Include detailed evidence and all PASS/SKIP probes (true or false)"
+    required: false
+    default: "false"
+
+outputs:
+  exit-code:
+    description: "Exit code returned by cagecheck (0 = gate passed, 1 = threshold breached)"
+    value: ${{ steps.run.outputs.exit_code }}
+  sarif-file:
+    description: "Path to the SARIF v2.1.0 output file when sarif-file input is set"
+    value: ${{ steps.run.outputs.sarif_file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install cagecheck
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        INSTALL_DIR: ${{ runner.temp }}/cagecheck-bin
+      run: |
+        set -euo pipefail
+        sh "${{ github.action_path }}/scripts/install.sh"
+        echo "${INSTALL_DIR}" >> "${GITHUB_PATH}"
+
+    - name: Run cagecheck
+      id: run
+      shell: bash
+      env:
+        INPUT_WORKSPACE: ${{ inputs.workspace }}
+        INPUT_PROFILE: ${{ inputs.profile }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_SKIP_NETWORK: ${{ inputs.skip-network }}
+        INPUT_ALLOW_HOST: ${{ inputs.allow-host }}
+        INPUT_CATEGORY: ${{ inputs.category }}
+        INPUT_LABEL: ${{ inputs.label }}
+        INPUT_OUT: ${{ inputs.out }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_VERBOSE: ${{ inputs.verbose }}
+      run: |
+        set -uo pipefail
+        args=(
+          --workspace "${INPUT_WORKSPACE}"
+          --profile "${INPUT_PROFILE}"
+          --fail-on "${INPUT_FAIL_ON}"
+          --format "${INPUT_FORMAT}"
+        )
+        if [ "${INPUT_SKIP_NETWORK}" = "true" ]; then
+          args+=(--skip-network)
+        fi
+        if [ -n "${INPUT_ALLOW_HOST}" ]; then
+          args+=(--allow-host "${INPUT_ALLOW_HOST}")
+        fi
+        if [ -n "${INPUT_CATEGORY}" ]; then
+          args+=(--category "${INPUT_CATEGORY}")
+        fi
+        if [ -n "${INPUT_LABEL}" ]; then
+          args+=(--label "${INPUT_LABEL}")
+        fi
+        if [ -n "${INPUT_OUT}" ]; then
+          args+=(--out "${INPUT_OUT}")
+        fi
+        if [ -n "${INPUT_SARIF_FILE}" ]; then
+          args+=(--sarif-out "${INPUT_SARIF_FILE}")
+          echo "sarif_file=${INPUT_SARIF_FILE}" >> "${GITHUB_OUTPUT}"
+        fi
+        if [ "${INPUT_VERBOSE}" = "true" ]; then
+          args+=(--verbose)
+        fi
+
+        "${{ runner.temp }}/cagecheck-bin/cagecheck" "${args[@]}"
+        rc=$?
+        echo "exit_code=${rc}" >> "${GITHUB_OUTPUT}"
+        exit "${rc}"

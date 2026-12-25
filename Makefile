@@ -1,12 +1,12 @@
 BINARY    := cagecheck
 PKG       := ./cmd/cagecheck
-VERSION   ?= 0.1.0
+VERSION   ?= 0.2.0
 LDFLAGS   := -s -w -X github.com/SiluPanda/cagecheck/internal/probes.ToolVersion=$(VERSION)
 PLATFORMS := darwin/arm64 darwin/amd64 linux/amd64 linux/arm64
 
-.PHONY: all build build-all package test vet lint-deps install clean
+.PHONY: all build build-all package test vet lint-deps lint-scripts install clean
 
-all: lint-deps vet test build
+all: lint-deps lint-scripts vet test build
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o bin/$(BINARY) $(PKG)
@@ -50,6 +50,10 @@ lint-deps:
 		echo "ERROR: cagecheck must remain zero third-party dependencies"; exit 1; \
 	fi
 	@echo "OK: zero third-party dependencies in go.mod"
+
+lint-scripts:
+	@sh -n install.sh && sh -n scripts/install.sh
+	@echo "OK: install scripts syntax valid"
 
 clean:
 	rm -rf bin dist coverage.txt
